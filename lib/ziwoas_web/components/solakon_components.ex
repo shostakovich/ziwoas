@@ -409,7 +409,9 @@ defmodule ZiwoasWeb.SolakonComponents do
         numeric
         inputmode="numeric"
         class="max-w-40"
-        help={"Darunter entlädt die Regelung den Akku nicht (#{@first} bis #{@last} %)."}
+        help={
+          "Darunter entlädt die Regelung den Akku nicht; ab 5 % darunter lädt sie ihn mit 100 W aus dem Netz nach (#{@first} bis #{@last} %)."
+        }
         required
       />
       <.action_bar>

@@ -6,6 +6,7 @@ defmodule Ziwoas.Solakon.Reading do
   # 46609 takes 10..100; the cap leaves the battery room to work below surplus control (99 %).
   @min_soc_range 10..90
   @resume_margin_pct 1
+  @grid_charge_margin_pct 5
   @low_soc_pct 20
   @hot_temp_c 45.0
   @cold_temp_c 5.0
@@ -88,6 +89,11 @@ defmodule Ziwoas.Solakon.Reading do
   end
 
   def soc_below_minimum?(%__MODULE__{battery_soc_pct: soc}, min_soc_pct), do: soc <= min_soc_pct
+
+  def soc_needs_grid_charge?(%__MODULE__{battery_soc_pct: soc}, min_soc_pct),
+    do: soc <= min_soc_pct - @grid_charge_margin_pct
+
+  def soc_under_minimum?(%__MODULE__{battery_soc_pct: soc}, min_soc_pct), do: soc < min_soc_pct
 
   def soc_at_resume?(%__MODULE__{battery_soc_pct: soc}, min_soc_pct),
     do: soc >= min_soc_pct + @resume_margin_pct

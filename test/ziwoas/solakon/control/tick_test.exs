@@ -156,6 +156,17 @@ defmodule Ziwoas.Solakon.Control.TickTest do
       assert state.consecutive_failures == 0
     end
 
+    test "five points under the minimum draws from the grid and remembers it" do
+      {server, monitor} = inverter!()
+
+      assert %Outcome{status: :applied, decision: decision} =
+               Tick.run(reading(battery_soc_pct: 5), roster(), @now, monitor: monitor)
+
+      assert decision == %Decision{state: :grid_charging, target_w: -100, trim: false}
+      assert List.last(frames(server)) == "00040000000b0110b3b3000204ffffff9c"
+      assert State.stored(Control.state()) == {decision, @now}
+    end
+
     test "writes the stored minimum charge when the inverter holds another" do
       {server, monitor} = inverter!()
       {:ok, _state} = Control.set_min_soc(Control.state!(), %{"min_soc_pct" => "25"})
