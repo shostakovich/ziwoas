@@ -46,7 +46,7 @@ defmodule Ziwoas.Trmnl.EnergyPayloadTest do
     bucket_start = @start_ts + 10 * 600
 
     for dt <- 0..599//60 do
-      insert_sample!("bkw", bucket_start + dt, 600.0, 0.0)
+      insert_sample!("bkw", bucket_start + dt, -600.0, 0.0)
       insert_sample!("fridge", bucket_start + dt, 200.0, 0.0)
     end
 

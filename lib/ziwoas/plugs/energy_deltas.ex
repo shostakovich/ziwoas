@@ -9,8 +9,12 @@ defmodule Ziwoas.Plugs.EnergyDeltas do
 
   def max_plausible_w, do: @max_plausible_w
 
-  @spec query(integer, integer, [String.t()] | nil) :: Ecto.Query.t()
-  def query(start_ts, end_ts, plug_ids \\ nil) do
+  @doc """
+  The counter steps per sample. A producer's counter also advances while it draws power, so for
+  the `producers` a step whose sample reports drawn power (positive watts) counts nothing.
+  """
+  @spec query(integer, integer, [String.t()] | nil, [String.t()]) :: Ecto.Query.t()
+  def query(start_ts, end_ts, plug_ids \\ nil, producers \\ []) do
     window_samples =
       from(s in Sample,
         where: s.ts >= ^start_ts and s.ts < ^end_ts,
@@ -38,12 +42,15 @@ defmodule Ziwoas.Plugs.EnergyDeltas do
             """
             CASE
               WHEN ? IS NULL THEN 0
+              WHEN ? AND ? > 0 THEN 0
               WHEN ? < ? THEN 0
               WHEN ? - ? > ? * (? - ?) / 3600.0 THEN 0
               ELSE ? - ?
             END
             """,
             w.prev_wh,
+            w.plug_id in ^producers,
+            w.apower_w,
             w.aenergy_wh,
             w.prev_wh,
             w.aenergy_wh,

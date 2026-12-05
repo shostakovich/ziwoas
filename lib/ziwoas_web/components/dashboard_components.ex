@@ -70,7 +70,7 @@ defmodule ZiwoasWeb.DashboardComponents do
 
   defp pv_watt(%LiveState{plugs: plugs}) do
     case Enum.find(plugs, &(&1.role == :producer)) do
-      %{online: true, apower_w: watts} -> abs(watts || 0)
+      %{online: true, apower_w: watts} -> Roster.production_w(watts || 0)
       _ -> nil
     end
   end
@@ -196,7 +196,7 @@ defmodule ZiwoasWeb.DashboardComponents do
             <.plush name="sun" size={:sm} />
             <span class="min-w-0 truncate">{plug.name}</span>
             <span class="ms-auto whitespace-nowrap tabular-nums">
-              erzeugt {number(plug.apower_w && abs(plug.apower_w), unit: "W")}
+              erzeugt {number(plug.apower_w && Roster.production_w(plug.apower_w), unit: "W")}
             </span>
           </p>
         </div>

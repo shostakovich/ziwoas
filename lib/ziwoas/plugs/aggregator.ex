@@ -3,7 +3,7 @@ defmodule Ziwoas.Plugs.Aggregator do
   import Ecto.Query
 
   alias Ziwoas.{Energy, LocalDay, Repo}
-  alias Ziwoas.Plugs.{DailyTotal, EnergyDeltas, Sample, Sample5min}
+  alias Ziwoas.Plugs.{DailyTotal, EnergyDeltas, Roster, Sample, Sample5min}
 
   @raw_retention_days 7
   @bucket_seconds 300
@@ -14,7 +14,7 @@ defmodule Ziwoas.Plugs.Aggregator do
   @spec aggregate_day(Date.t(), String.t(), list | nil) :: :ok
   def aggregate_day(%Date{} = date, timezone, plugs) do
     {start_ts, end_ts} = LocalDay.window(date, timezone)
-    deltas = EnergyDeltas.query(start_ts, end_ts)
+    deltas = EnergyDeltas.query(start_ts, end_ts, nil, producer_ids(plugs))
 
     {:ok, :ok} =
       Repo.transaction(fn ->
@@ -32,6 +32,9 @@ defmodule Ziwoas.Plugs.Aggregator do
 
     :ok
   end
+
+  defp producer_ids(nil), do: []
+  defp producer_ids(plugs), do: plugs |> Roster.new() |> Roster.producer_ids()
 
   defp five_minute_means(deltas) do
     bucketed =

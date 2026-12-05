@@ -39,6 +39,14 @@ defmodule Ziwoas.Plugs.IngestTest do
            }
   end
 
+  test "a producer drawing power produces nothing live" do
+    Ziwoas.Plugs.subscribe()
+
+    Ingest.record(Ingest.new(clock: fn -> @now end), plug("bkw"), reading(90, 1234.5))
+
+    assert_receive {:live, [%{id: "bkw", apower_w: 90.0, avg_power_w: 0.0}]}
+  end
+
   test "a reading becomes a sample and the plug's output" do
     Ingest.record(ingest(), plug("fridge"), reading(50, 1, true))
 

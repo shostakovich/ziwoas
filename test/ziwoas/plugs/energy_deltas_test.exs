@@ -8,8 +8,8 @@ defmodule Ziwoas.Plugs.EnergyDeltasTest do
 
   @t0 1_700_000_000
 
-  defp deltas(plug_ids \\ nil, start_ts \\ @t0, end_ts \\ @t0 + 86_400) do
-    from(d in subquery(EnergyDeltas.query(start_ts, end_ts, plug_ids)),
+  defp deltas(plug_ids \\ nil, start_ts \\ @t0, end_ts \\ @t0 + 86_400, producers \\ []) do
+    from(d in subquery(EnergyDeltas.query(start_ts, end_ts, plug_ids, producers)),
       order_by: [d.plug_id, d.ts],
       select: {d.plug_id, d.ts, d.delta_wh}
     )
@@ -82,5 +82,20 @@ defmodule Ziwoas.Plugs.EnergyDeltasTest do
     assert deltas(["tv"]) == [{"tv", 30, 0}, {"tv", 90, 0}]
     assert length(deltas(["fridge", "tv"])) == 4
     assert deltas([]) == []
+  end
+
+  test "a producer's counter counts only while it feeds in, not while it draws power" do
+    for {offset, watts, wh} <- [
+          {0, -300.0, 10.0},
+          {60, -300.0, 15.0},
+          {120, 200.0, 18.0},
+          {180, 0.0, 18.0}
+        ],
+        do: insert_sample!("bkw", @t0 + offset, watts, wh)
+
+    assert deltas(nil, @t0, @t0 + 86_400, ["bkw"]) ==
+             [{"bkw", 0, 0}, {"bkw", 60, 5.0}, {"bkw", 120, 0}, {"bkw", 180, 0.0}]
+
+    assert [_, {"bkw", 60, 5.0}, {"bkw", 120, 3.0}, _] = deltas()
   end
 end

@@ -126,13 +126,15 @@ defmodule Ziwoas.Plugs do
     )
   end
 
-  @doc "Implausible counter steps count nothing."
-  @spec energy_wh([String.t()], integer, integer) :: float
-  def energy_wh([], _start_ts, _end_ts), do: 0.0
+  @doc "Implausible counter steps count nothing, nor a producer's while it draws power."
+  @spec energy_wh([String.t()], integer, integer, [String.t()]) :: float
+  def energy_wh(plug_ids, start_ts, end_ts, producers \\ [])
+  def energy_wh([], _start_ts, _end_ts, _producers), do: 0.0
 
-  def energy_wh(plug_ids, start_ts, end_ts) do
+  def energy_wh(plug_ids, start_ts, end_ts, producers) do
     query =
-      from d in subquery(EnergyDeltas.query(start_ts, end_ts, plug_ids)), select: sum(d.delta_wh)
+      from d in subquery(EnergyDeltas.query(start_ts, end_ts, plug_ids, producers)),
+        select: sum(d.delta_wh)
 
     (Repo.one(query) || 0) * 1.0
   end

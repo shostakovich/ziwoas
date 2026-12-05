@@ -14,7 +14,8 @@ defmodule Ziwoas.Energy do
     {start_ts, end_ts} = LocalDay.window(today, zone)
     roster = Config.plug_roster(config)
 
-    produced = Amount.wh(Plugs.energy_wh(Roster.producer_ids(roster), start_ts, end_ts))
+    producers = Roster.producer_ids(roster)
+    produced = Amount.wh(Plugs.energy_wh(producers, start_ts, end_ts, producers))
     consumed = Amount.wh(Plugs.energy_wh(Roster.consumer_ids(roster), start_ts, end_ts))
 
     self_consumed =
