@@ -52,4 +52,12 @@ defmodule Ziwoas.Energy.PowerSeriesTest do
     assert PowerSeries.self_consumed_wh(series, 1000.0, 30) === 30.0
     assert PowerSeries.self_consumed_wh(series, 20, 1000.0) === 20.0
   end
+
+  test "a submeter's readings enter no bucket: its consumer already measures them" do
+    plugs = @plugs ++ [%Plug{id: "dryer", name: "Entfeuchter", role: :submeter}]
+
+    series = PowerSeries.new([{"tv", 300, 220.0}, {"dryer", 300, 215.0}], plugs, 300)
+
+    assert [%{consumption_w: 220.0}] = PowerSeries.buckets(series)
+  end
 end

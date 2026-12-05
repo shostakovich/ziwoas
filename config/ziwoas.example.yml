@@ -70,6 +70,13 @@ plugs:
   #   role: consumer
   #   driver: fritz_dect
   #   ain: "11630 0206224"
+  #
+  # # Hängt hinter einer anderen Steckdose, die seinen Strom schon misst: wird gemessen und
+  # # geschaltet, aber in keiner Summe und keinem Bericht mitgezählt.
+  # - id: luftentfeuchter
+  #   name: Luftentfeuchter
+  #   role: submeter
+  #   switchable: true
 
 # SwitchBot integration. Token & Secret aus der SwitchBot-App holen:
 # Profil → Einstellungen → 10× auf "App-Version" tippen → Entwickleroptionen.

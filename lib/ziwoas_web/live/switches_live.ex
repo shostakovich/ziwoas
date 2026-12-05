@@ -469,7 +469,7 @@ defmodule ZiwoasWeb.SwitchesLive do
         %{kind: :plug, label: "Steckdosen", plush: "shelly-plug-off", text: "alle aus"}
 
       lit ->
-        watts = lit |> Enum.map(&(&1.watt || 0)) |> Enum.sum()
+        watts = lit |> Enum.reject(&(&1.plug.role == :submeter)) |> Enum.sum_by(&(&1.watt || 0))
         text = join_meta(["#{length(lit)} an", number(watts, unit: "W")])
         %{kind: :plug, label: "Steckdosen", plush: "shelly-plug", text: text}
     end

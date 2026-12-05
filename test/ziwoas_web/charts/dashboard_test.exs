@@ -78,4 +78,14 @@ defmodule ZiwoasWeb.Charts.DashboardTest do
     assert Dashboard.power_summary(power, roster) ==
              "Leistung der letzten 24 Stunden: höchstens 550 W erzeugt, höchstens 150 W verbraucht."
   end
+
+  test "a submeter gets no line and no bar of its own" do
+    plugs = @plugs ++ [%Plug{id: "dryer", name: "Entfeuchter", role: :submeter}]
+    insert_sample!("dryer", @end_ts - 60, 215.0, 1.0)
+
+    today = Dashboard.today(%Config{plugs: plugs}, @end_ts)
+
+    assert Enum.map(today.power.series, & &1.plug_id) == ["bkw", "fridge"]
+    assert Enum.map(today.energy.consumers, & &1.plug_id) == ["fridge"]
+  end
 end

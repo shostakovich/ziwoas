@@ -11,10 +11,14 @@ defmodule ZiwoasWeb.Charts.Dashboard do
   @min_produced_kwh 0.02
 
   @spec today(Config.t(), integer) :: %{power: map, energy: map}
-  def today(%Config{plugs: plugs} = config, end_ts \\ Clock.unix_now()) do
+  def today(%Config{} = config, end_ts \\ Clock.unix_now()) do
     start_ts = hour(end_ts - 86_400)
-    by_plug = Energy.power_by_plug(plugs, start_ts, end_ts, @today_bucket_seconds)
-    producer_ids = config |> Config.plug_roster() |> Roster.producer_ids()
+    roster = Config.plug_roster(config)
+
+    by_plug =
+      Energy.power_by_plug(Roster.counted(roster), start_ts, end_ts, @today_bucket_seconds)
+
+    producer_ids = Roster.producer_ids(roster)
     %{power: power(by_plug), energy: energy(by_plug, producer_ids, start_ts, end_ts)}
   end
 
