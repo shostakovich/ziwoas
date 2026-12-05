@@ -88,18 +88,19 @@ defmodule ZiwoasWeb.DashboardComponentsTest do
       assert pv(hero(live([], solakon_online: true, solar_w: nil))) == "0"
     end
 
-    test "without the inverter an online producer plug fills in, magnitude only, found by role" do
+    test "without the inverter an online producer plug fills in its feed-in, found by role" do
       doc = hero(live([row("bkw", :producer, apower_w: -300.4)]))
       assert pv(doc) == "300"
       assert count(doc, "#hero_battery") == 0
 
       plugs = [
         row("fridge", :consumer, apower_w: 111.0),
-        row("bkw", :producer, apower_w: 222.0),
+        row("bkw", :producer, apower_w: -222.0),
         row("washer", :consumer, apower_w: 333.0)
       ]
 
       assert pv(hero(live(plugs))) == "222"
+      assert pv(hero(live([row("bkw", :producer, apower_w: 150.0)]))) == "0"
       assert pv(hero(live([row("bkw", :producer, apower_w: nil)]))) == "0"
     end
 

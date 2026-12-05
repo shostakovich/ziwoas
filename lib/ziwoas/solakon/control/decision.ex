@@ -1,11 +1,27 @@
 defmodule Ziwoas.Solakon.Control.Decision do
   @moduledoc false
-  @states [:normal, :surplus, :surplus_exhausted, :probe, :probe_blocked, :protected]
+  @states [
+    :normal,
+    :surplus,
+    :surplus_exhausted,
+    :probe,
+    :probe_blocked,
+    :protected,
+    :grid_charging
+  ]
 
   @enforce_keys [:state, :target_w, :trim]
   defstruct @enforce_keys
 
-  @type state :: :normal | :surplus | :surplus_exhausted | :probe | :probe_blocked | :protected
+  @type state ::
+          :normal
+          | :surplus
+          | :surplus_exhausted
+          | :probe
+          | :probe_blocked
+          | :protected
+          | :grid_charging
+  @typedoc "A negative target draws that much from the grid into the battery."
   @type t :: %__MODULE__{state: state, target_w: integer | nil, trim: boolean}
 
   def states, do: @states

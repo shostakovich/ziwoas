@@ -21,4 +21,10 @@ defmodule Ziwoas.Plugs.RosterTest do
     assert Roster.counted?(@roster, "bike")
     refute Roster.counted?(@roster, "dryer")
   end
+
+  test "a producer feeding in produces; drawing power it produces nothing" do
+    assert Roster.signed_watts(@roster, "bkw", -300.0) == 300.0
+    assert Roster.signed_watts(@roster, "bkw", 250.0) == 0.0
+    assert Roster.signed_watts(@roster, "bike", 250.0) == 250.0
+  end
 end

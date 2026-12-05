@@ -232,13 +232,13 @@ defmodule Ziwoas.Solakon.Control.PolicyTest do
     end
 
     test "gives nothing without PV, and nothing for a zero or negative load" do
-      assert decide([battery_soc_pct: 5], load(300.0)).target_w == 0
-      assert decide([battery_soc_pct: 5, pv_power_w: 400.0], load(0.0)).target_w == 0
-      assert decide([battery_soc_pct: 5, pv_power_w: 400.0], load(-100.0)).target_w == 0
+      assert decide([battery_soc_pct: 6], load(300.0)).target_w == 0
+      assert decide([battery_soc_pct: 6, pv_power_w: 400.0], load(0.0)).target_w == 0
+      assert decide([battery_soc_pct: 6, pv_power_w: 400.0], load(-100.0)).target_w == 0
 
       trimming = previous(:protected, 200, true)
 
-      assert decide([battery_soc_pct: 5, pv_power_w: 400.0], load(-100.0), trimming).target_w ==
+      assert decide([battery_soc_pct: 6, pv_power_w: 400.0], load(-100.0), trimming).target_w ==
                0
     end
 
@@ -269,6 +269,22 @@ defmodule Ziwoas.Solakon.Control.PolicyTest do
       assert at.(31, nil).state == :normal
     end
 
+    test "under the minimum gives all PV to the battery, trimming again once back at it" do
+      at = fn soc, previous ->
+        Policy.decide(reading(battery_soc_pct: soc, pv_power_w: 400.0), load(300.0), previous, 40)
+      end
+
+      assert at.(39, nil) == %Decision{state: :protected, target_w: 0, trim: false}
+
+      assert at.(37, previous(:protected, 255, true)) ==
+               %Decision{state: :protected, target_w: 0, trim: false}
+
+      assert at.(40, previous(:protected, 0, false)) ==
+               %Decision{state: :protected, target_w: 255, trim: true}
+
+      assert at.(41, previous(:protected, 255, true)).state == :normal
+    end
+
     test "11 % without a previous protection is no protection" do
       assert outcome(decide([battery_soc_pct: 11], load(300.0))) == {:normal, 300}
     end
@@ -277,7 +293,40 @@ defmodule Ziwoas.Solakon.Control.PolicyTest do
       assert decide([battery_soc_pct: 10, battery_power_w: 200.0], load(300.0)).state ==
                :protected
 
-      assert decide([battery_soc_pct: 0], load(300.0), previous(:surplus, 600)).state ==
+      assert decide([battery_soc_pct: 6], load(300.0), previous(:surplus, 600)).state ==
+               :protected
+    end
+  end
+
+  describe "grid charging" do
+    defp at(soc, previous, attrs \\ []) do
+      reading = reading([battery_soc_pct: soc] ++ attrs)
+      Policy.decide(reading, load(300.0), previous, 40)
+    end
+
+    @charging %Decision{state: :grid_charging, target_w: -100, trim: false}
+
+    test "starts five points under the minimum, not before" do
+      assert at(35, nil) == @charging
+      assert at(30, previous(:protected, 0)) == @charging
+      assert at(36, previous(:protected, 0)).state == :protected
+    end
+
+    test "draws from the grid until the minimum, where the trim takes over" do
+      charging = previous(:grid_charging, -100)
+
+      assert at(36, charging) == @charging
+      assert at(39, charging, pv_power_w: 400.0) == @charging
+
+      assert at(40, charging, pv_power_w: 400.0) ==
+               %Decision{state: :protected, target_w: 255, trim: true}
+    end
+
+    test "a hot battery is not charged from the grid" do
+      assert at(30, nil, battery_temperature_c: 46.0) ==
+               %Decision{state: :protected, target_w: 0, trim: false}
+
+      assert at(38, previous(:grid_charging, -100), battery_temperature_c: 46.0).state ==
                :protected
     end
   end
@@ -316,9 +365,14 @@ defmodule Ziwoas.Solakon.Control.PolicyTest do
 
     test "heat and a low SoC: the trim, capped by the heat ceiling" do
       decision =
-        decide([battery_soc_pct: 8, pv_power_w: 800.0, battery_temperature_c: 47.0], load(700.0))
+        decide([battery_soc_pct: 10, pv_power_w: 800.0, battery_temperature_c: 47.0], load(700.0))
 
       assert decision == %Decision{state: :protected, target_w: 400, trim: true}
+
+      under =
+        decide([battery_soc_pct: 8, pv_power_w: 800.0, battery_temperature_c: 47.0], load(700.0))
+
+      assert under == %Decision{state: :protected, target_w: 0, trim: false}
     end
 
     test "protection lasts until the battery has cooled below 45 °C" do

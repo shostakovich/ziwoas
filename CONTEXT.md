@@ -131,8 +131,9 @@ _Avoid_: Kind-Steckdose, Nested plug, Zwischenstecker
 
 **Power series**:
 The average power of a set of plugs over a run of equal time buckets. Producers report
-`apower_w` with the opposite sign; the roster applies that convention once, so every reader
-downstream sees production as a positive magnitude.
+feeding in as negative `apower_w`; the roster turns that into a positive production once, so
+every reader downstream sees it so. A producer drawing power (the inverter charging from the
+grid, or its standby) produces nothing, and its counter steps meanwhile count as no **energy**.
 _German UI_: Messreihe
 _Avoid_: Bucket list, Time series, Samples
 
@@ -232,10 +233,12 @@ _German UI_: Regeltakt
 _Avoid_: Zyklus, Durchlauf, Heartbeat
 
 **Minimum charge**:
-The state of charge the control will not discharge the battery below. At or under it the loop
-protects the battery and only passes on what PV brings in; one point above it, it follows the
-household again. Set on the PV page (10 to 90 %, 10 % by default), stored in the database, and
-written to the inverter's own minimum-SoC register with the next **control tick**.
+The state of charge the control will not discharge the battery below. Under it the loop gives
+the house nothing, so all PV recharges the battery; five points under it the battery also
+charges from the grid until it is back at the minimum; at it the loop passes on only what PV
+brings in; one point above it, it follows the household again. Set on the PV page (10 to 90 %,
+10 % by default), stored in the database, and written to the inverter's own minimum-SoC
+register with the next **control tick**.
 _German UI_: Mindestladung
 _Avoid_: Mindestentladung, Entladetiefe (both name the discharge, not the level kept)
 

@@ -15,8 +15,8 @@ defmodule Ziwoas.Plugs.AggregatorJobTest do
 
   defp seed_day do
     start = berlin_midnight(~D[2026-04-10])
-    insert_sample!("bkw", start, 10, 100)
-    insert_sample!("bkw", start + 3600, 10, 150)
+    insert_sample!("bkw", start, -10, 100)
+    insert_sample!("bkw", start + 3600, -10, 150)
   end
 
   test "aggregates the finished days and tells Plugs' subscribers" do

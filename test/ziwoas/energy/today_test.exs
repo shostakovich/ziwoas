@@ -27,6 +27,17 @@ defmodule Ziwoas.Energy.TodayTest do
     assert summary.date == ~D[2026-10-05]
   end
 
+  test "a producer drawing from the grid produces nothing meanwhile", %{
+    config: config,
+    midnight: midnight
+  } do
+    insert_sample!("bkw", midnight + 60, 90.0, 0.0)
+    insert_sample!("bkw", midnight + 1860, 90.0, 45.0)
+    insert_sample!("bkw", midnight + 3660, -200.0, 145.0)
+
+    assert Energy.today(config, @now).produced.wh == 100.0
+  end
+
   test "is zero without samples, ratios included", %{config: config} do
     summary = Energy.today(config, @now)
 
@@ -56,7 +67,7 @@ defmodule Ziwoas.Energy.TodayTest do
 
   test "self-consumption is the simultaneous overlap", %{config: config, midnight: midnight} do
     for dt <- 0..3600//60 do
-      insert_sample!("bkw", midnight + dt, 200.0, 200.0 * dt / 3600.0)
+      insert_sample!("bkw", midnight + dt, -200.0, 200.0 * dt / 3600.0)
       insert_sample!("fridge", midnight + dt, 100.0, 100.0 * dt / 3600.0)
     end
 

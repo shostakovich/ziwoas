@@ -22,6 +22,7 @@ defmodule Ziwoas.Plugs.AggregatorTest do
     insert_sample!("fridge", m + 360, 60.0, 0.5)
     insert_sample!("bkw", m + 300, -400.0, 50.0)
     insert_sample!("bkw", m + 360, -600.0, 60.0)
+    insert_sample!("bkw", m + 420, 100.0, 62.0)
     insert_sample!("fridge", m + 86_400, 100.0, 2000.0)
   end
 
@@ -33,7 +34,7 @@ defmodule Ziwoas.Plugs.AggregatorTest do
     m = berlin_midnight(@day)
 
     assert [
-             %Sample5min{plug_id: "bkw", bucket_ts: b1, avg_power_w: -500.0, sample_count: 2},
+             %Sample5min{plug_id: "bkw", bucket_ts: b1, avg_power_w: -300.0, sample_count: 3},
              %Sample5min{plug_id: "fridge", bucket_ts: ^m, avg_power_w: 110.0, sample_count: 2},
              %Sample5min{plug_id: "fridge", bucket_ts: b1, avg_power_w: 70.0, sample_count: 2}
            ] = Repo.all(from s in Sample5min, order_by: [s.plug_id, s.bucket_ts])

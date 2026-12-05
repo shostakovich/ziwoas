@@ -56,9 +56,15 @@ defmodule Ziwoas.Plugs.Roster do
   @spec bucket_key(t, String.t()) :: :production_w | :consumption_w
   def bucket_key(roster, plug_id), do: Map.fetch!(@bucket_key_by_role, role_of(roster, plug_id))
 
-  @doc "Producers report with the opposite sign; their watts become a positive magnitude."
+  @doc """
+  Producers report feeding in as negative watts; that becomes a positive production. A producer
+  drawing power (the inverter charging from the grid, its standby) produces nothing.
+  """
   @spec signed_watts(t, String.t(), float) :: float
   def signed_watts(roster, plug_id, watt) do
-    if role_of(roster, plug_id) == :producer, do: abs(watt), else: watt
+    if role_of(roster, plug_id) == :producer, do: production_w(watt), else: watt
   end
+
+  @spec production_w(number) :: float
+  def production_w(watt), do: max(-watt * 1.0, 0.0)
 end

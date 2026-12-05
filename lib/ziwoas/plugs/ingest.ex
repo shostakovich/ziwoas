@@ -3,7 +3,7 @@ defmodule Ziwoas.Plugs.Ingest do
   require Logger
 
   alias Ziwoas.{Clock, Plugs}
-  alias Ziwoas.Plugs.Plug
+  alias Ziwoas.Plugs.{Plug, Roster}
 
   @broadcast_interval_s 5
   @bucket_s 60
@@ -92,7 +92,7 @@ defmodule Ziwoas.Plugs.Ingest do
     |> maybe_broadcast()
   end
 
-  defp signed_watts(%Plug{role: :producer}, watts), do: abs(watts)
+  defp signed_watts(%Plug{role: :producer}, watts), do: Roster.production_w(watts)
   defp signed_watts(%Plug{}, watts), do: watts
 
   defp put_pending(ingest, id, delta) do

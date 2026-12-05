@@ -16,16 +16,37 @@ defmodule Ziwoas.Solakon.Control.Policy do
   @charge_bias_w 15
   @trim_gain 0.5
   @entry_derate 0.85
+  @grid_charge_w 100
 
   def max_output_w, do: @max_output_w
 
-  @doc "`min_soc_pct` is the minimum charge: at or below it the battery is protected."
+  @doc """
+  `min_soc_pct` is the minimum charge: at or below it the battery is protected, and from five
+  points under it the battery charges from the grid until it is back at the minimum.
+  """
   @spec decide(Reading.t(), Load.t(), Decision.t() | nil, integer) :: Decision.t()
   def decide(%Reading{} = reading, %Load{} = load, previous, min_soc_pct) do
+    if grid_charging?(reading, previous && previous.state, min_soc_pct),
+      do: %Decision{state: :grid_charging, target_w: -@grid_charge_w, trim: false},
+      else: decide_output(reading, load, previous, min_soc_pct)
+  end
+
+  defp grid_charging?(reading, previous_state, min_soc_pct) do
+    cond do
+      Reading.battery_hot?(reading) -> false
+      Reading.soc_needs_grid_charge?(reading, min_soc_pct) -> true
+      previous_state == :grid_charging -> Reading.soc_under_minimum?(reading, min_soc_pct)
+      true -> false
+    end
+  end
+
+  defp decide_output(reading, load, previous, min_soc_pct) do
     {state, raw} =
       if protecting?(reading, previous && previous.state, min_soc_pct),
         do: {:protected, protected_target(reading, load, previous, min_soc_pct)},
         else: unprotected_decision(reading, load, previous)
+
+    trim = state == :protected and holding?(reading, min_soc_pct)
 
     target =
       [to_float(raw), thermal_ceiling_w(reading)]
@@ -36,7 +57,7 @@ defmodule Ziwoas.Solakon.Control.Policy do
     %Decision{
       state: state,
       target_w: target,
-      trim: state == :protected and not Reading.soc_at_resume?(reading, min_soc_pct)
+      trim: trim
     }
   end
 
@@ -168,11 +189,20 @@ defmodule Ziwoas.Solakon.Control.Policy do
       soc(reading) >= @full_soc_pct and not Reading.pv_present?(reading) and
         baseline < @max_output_w
 
+  # Under the minimum every watt of PV goes to the battery, so it climbs back to the minimum;
+  # at the minimum the trim holds it there until it reaches the resume charge.
   defp protected_target(reading, load, previous, min_soc_pct) do
-    if Reading.soc_at_resume?(reading, min_soc_pct),
-      do: Load.effective_w(load),
-      else: trimmed_target(reading, load, previous)
+    cond do
+      Reading.soc_at_resume?(reading, min_soc_pct) -> Load.effective_w(load)
+      Reading.soc_under_minimum?(reading, min_soc_pct) -> 0.0
+      true -> trimmed_target(reading, load, previous)
+    end
   end
+
+  defp holding?(reading, min_soc_pct),
+    do:
+      not Reading.soc_at_resume?(reading, min_soc_pct) and
+        not Reading.soc_under_minimum?(reading, min_soc_pct)
 
   @doc false
   def trimmed_target(reading, load, previous) do

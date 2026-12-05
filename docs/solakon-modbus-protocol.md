@@ -80,7 +80,7 @@ The registers used for control. Defined in [`lib/ziwoas/solakon/client.ex`](../l
 |--------:|----------------|-----|:----:|------|-------------|-----------|
 | 46001 | `@reg_remote_control` | Bitfield16 | 1 | `0b0001` on / `0` off | Index 270 "Remote Control" | `0b0001` = Enable + Generation + Target AC. PDF notation "00 0 1". |
 | 46002 | `@reg_remote_timeout` | u16 | 1 | `150` (s) | Index 271 "Remote Timeout_Set" (s) | Inverter-side watchdog; > tick interval, so normal operation never trips it. |
-| 46003 | `@reg_remote_active_power` | i32 | 2 | 0…800 (W, clamped) | Index 272 "Remote Control Active Power Command" (W) | Active power setpoint per control tick. |
+| 46003 | `@reg_remote_active_power` | i32 | 2 | 0…800 (W, clamped), or −100 while grid charging | Index 272 "Remote Control Active Power Command" (W) | Active power setpoint per control tick. A negative setpoint in Generation direction draws from AC into the battery — **verified on the device** (2026-12-05: −100 W gave AC −100 W, battery +94 W, at 4.8 °C). |
 | 46609 | `@reg_minimum_soc` | u16 | 1 | 10…90 (default `10`) | Index 298 "Minimum SoC" (%) | The minimum charge stored on `solakon_control_states.min_soc_pct`, set on the PV page. Write **only when it differs** (persistent register → spare the flash). |
 
 The `46001` bitfield is encoded in the code as `@remote_control_enable 0b0001`
