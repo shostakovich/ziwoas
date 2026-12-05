@@ -13,7 +13,7 @@ defmodule Ziwoas.Switching.Commander do
   @spec switch(Plug.t(), Command.action(), Command.source()) ::
           {:ok, Command.t()} | {:error, error}
   def switch(plug, action, source)
-      when action in [:on, :off] and source in [:manual, :schedule] do
+      when action in [:on, :off] and source in [:manual, :schedule, :automation] do
     with :ok <- switchable(plug),
          :ok <- send_switch(plug, action) do
       {:ok, Repo.insert!(%Command{plug_id: plug.id, action: action, source: source})}

@@ -219,4 +219,227 @@ defmodule ZiwoasWeb.DeviceLiveTest do
       end
     end
   end
+
+  describe "a plug's Entfeuchtung" do
+    alias Ziwoas.{Dehumidifying, Sensors}
+
+    @winter "2026-12-02T16:00:00+01:00"
+
+    defp living_room! do
+      {:ok, room} = Rooms.create(%{name: "Wohnzimmer"})
+      {:ok, _placed} = Rooms.place_plug("fridge", room.id)
+    end
+
+    defp air!(room_pct) do
+      {:ok, _} =
+        Sensors.create_reading("TEST_INDOOR", Clock.now(), %{
+          temperature: 20.5,
+          humidity: room_pct
+        })
+
+      {:ok, _} =
+        Sensors.create_reading("TEST_OUTDOOR", Clock.now(), %{temperature: 0.8, humidity: 80.0})
+    end
+
+    defp dehumidifying! do
+      living_room!()
+      TestClock.freeze("2026-12-02T08:00:00+01:00")
+
+      {:ok, _on} =
+        Dehumidifying.set_enabled(Ziwoas.Config.get(), Dehumidifying.get("fridge"), true)
+
+      TestClock.freeze(@winter)
+    end
+
+    defp online!, do: insert_sample!("fridge", DateTime.to_unix(Clock.now()), 0.0, 1)
+
+    defp toggle(view, value),
+      do:
+        view
+        |> element("#dehumidifying_enabled_form")
+        |> render_change(%{"dehumidifying" => value})
+
+    setup do
+      TestClock.freeze(@winter)
+      :ok
+    end
+
+    test "is off at first and shows neither readings nor thresholds", %{conn: conn} do
+      doc = page(conn)
+
+      assert text(doc, "#dehumidifying h2") == "Entfeuchtung"
+      assert text(doc, "[data-dehumidifying-status]") =~ "Luftentfeuchter"
+      assert count(doc, "#dehumidifier_form") == 0
+      assert count(doc, "#dehumidifying_quiet") == 0
+    end
+
+    test "a refused switch-on comes back as a fresh, unchecked toggle", %{conn: conn} do
+      view = open_page(conn)
+      assert has_element?(view, "#dehumidifying_enabled_0:not([checked])")
+
+      toggle(view, "true")
+
+      assert has_element?(view, "#dehumidifying_enabled_1:not([checked])")
+      refute has_element?(view, "#dehumidifying_enabled_0")
+    end
+
+    test "cannot be switched on while the plug stands in no room", %{conn: conn} do
+      view = open_page(conn)
+
+      assert toggle(view, "true") =~ "Stelle die Steckdose erst in einen Raum."
+      refute Dehumidifying.get("fridge").enabled
+    end
+
+    test "switched on, it shows the wall, its state and the nightly Ruhezeit", %{conn: conn} do
+      living_room!()
+      air!(47.0)
+      online!()
+      view = open_page(conn)
+
+      toggle(view, "true")
+      doc = view |> render() |> LazyHTML.from_document()
+
+      assert Dehumidifying.get("fridge").enabled
+      assert text(doc, "[data-wall-pct]") =~ "Wandfeuchte 78"
+      assert text(doc, "[data-wall-c]") =~ "Wand geschätzt 12,6"
+
+      assert text(doc, "[data-dehumidifying-status]") ==
+               "Läuft, bis die Wandfeuchte auf 70 % fällt."
+
+      assert text(doc, "#dehumidifying_quiet li[id^=sw_entry_quiet_fridge_]") =~ "21:00–08:00"
+    end
+
+    test "says why it pauses", %{conn: conn} do
+      dehumidifying!()
+
+      assert text(page(conn), "[data-dehumidifying-status]") ==
+               "Pausiert: die Steckdose ist nicht erreichbar."
+
+      online!()
+
+      assert text(page(conn), "[data-dehumidifying-status]") ==
+               "Pausiert: kein frischer Messwert aus Raum oder vom Balkon."
+
+      TestClock.freeze("2026-12-02T22:00:00+01:00")
+      online!()
+      assert text(page(conn), "[data-dehumidifying-status]") == "Ruhezeit bis 08:00."
+    end
+
+    test "a press shows until when it holds", %{conn: conn} do
+      dehumidifying!()
+      air!(47.0)
+      online!()
+      manual_on!("2026-12-02T15:00:00+01:00")
+
+      assert text(page(conn), "[data-dehumidifying-status]") ==
+               "Manuell geschaltet, die Entfeuchtung übernimmt um 19:00 wieder."
+    end
+
+    test "saves thresholds and refuses an off threshold above the on threshold", %{conn: conn} do
+      dehumidifying!()
+      view = open_page(conn)
+
+      html =
+        view
+        |> form("#dehumidifier_form", dehumidifier: %{on_wall_pct: "70", off_wall_pct: "72"})
+        |> render_submit()
+
+      assert html =~ "Muss unter der Einschaltschwelle liegen"
+      assert has_element?(view, "#dehumidifier_form_errors")
+
+      view
+      |> form("#dehumidifier_form",
+        dehumidifier: %{on_wall_pct: "80", off_wall_pct: "72", wall_factor: "0,55"}
+      )
+      |> render_submit()
+
+      assert %{on_wall_pct: 80, off_wall_pct: 72, wall_factor: 0.55} = Dehumidifying.get("fridge")
+      assert render(view) =~ "Schwellen gespeichert."
+    end
+
+    test "adds a Ruhezeit beside the plug's own Schaltzeiten", %{conn: conn} do
+      dehumidifying!()
+      view = open_page(conn)
+
+      view |> element("#sw_new_window_quiet_fridge") |> render_click()
+      assert has_element?(view, "#sw_quiet_fridge_new_title", "Neue Ruhezeit")
+      refute has_element?(view, "#sw_fridge_new_form")
+
+      view
+      |> form("#sw_quiet_fridge_new_form",
+        window: %{on_at_time: "22:00", off_at_time: "09:00", days: ["6", "7"]}
+      )
+      |> render_submit()
+
+      assert render(view) =~ "Ruhezeit gespeichert."
+      assert [_nightly, %{on_minute: 1320, days: [6, 7]}] = Dehumidifying.quiet_windows("fridge")
+
+      assert Switching.rows([%Ziwoas.Plugs.Plug{id: "fridge"}], Clock.now(), "Europe/Berlin")
+             |> hd()
+             |> Map.fetch!(:entries) == []
+    end
+
+    test "crafted Entfeuchtung events do nothing on a heater's page", %{conn: conn} do
+      Repo.insert!(%Ziwoas.Heating.Heater{key: "h1", ain: "1", name: "Heizung"})
+      {:ok, view, _html} = live(conn, ~p"/switches/heaters/h1")
+
+      render_hook(view, "set_dehumidifying", %{"dehumidifying" => "true"})
+      render_hook(view, "save_dehumidifier", %{"dehumidifier" => %{"on_wall_pct" => "80"}})
+      render_hook(view, "validate_dehumidifier", %{"dehumidifier" => %{"on_wall_pct" => "80"}})
+
+      assert render(view) =~ "Heizung"
+      assert Repo.all(Dehumidifying.Dehumidifier) == []
+    end
+
+    test "crafted form values that are no fields do nothing", %{conn: conn} do
+      dehumidifying!()
+      view = open_page(conn)
+
+      render_hook(view, "save_dehumidifier", %{"dehumidifier" => "80"})
+      render_hook(view, "validate_dehumidifier", %{"dehumidifier" => ["80"]})
+
+      assert %{on_wall_pct: 75} = Dehumidifying.get("fridge")
+    end
+
+    test "a refused wall factor stays as it was typed, with its comma", %{conn: conn} do
+      dehumidifying!()
+      view = open_page(conn)
+
+      view
+      |> form("#dehumidifier_form", dehumidifier: %{wall_factor: "0,95"})
+      |> render_change()
+
+      assert view |> element("#dehumidifier_form") |> render() =~ ~s(value="0,95")
+      assert render(view) =~ "Zwischen 0,3 und 0,9 wählen"
+    end
+
+    test "edits a Ruhezeit", %{conn: conn} do
+      dehumidifying!()
+      [window] = Dehumidifying.quiet_windows("fridge")
+      view = open_page(conn)
+      target = %{"quiet_plug_id" => "fridge", "kind" => "window", "id" => to_string(window.id)}
+
+      render_hook(view, "edit_entry", target)
+
+      view
+      |> form("#sw_quiet_fridge_#{window.id}_form", window: %{off_at_time: "07:30"})
+      |> render_submit()
+
+      assert [%{id: id, on_minute: 1260, off_minute: 450}] = Dehumidifying.quiet_windows("fridge")
+      assert id == window.id
+    end
+
+    test "pauses and deletes a Ruhezeit", %{conn: conn} do
+      dehumidifying!()
+      [window] = Dehumidifying.quiet_windows("fridge")
+      view = open_page(conn)
+      target = %{"quiet_plug_id" => "fridge", "kind" => "window", "id" => to_string(window.id)}
+
+      render_hook(view, "set_enabled", Map.put(target, "enabled", "false"))
+      assert [%{enabled: false}] = Dehumidifying.quiet_windows("fridge")
+
+      assert render_hook(view, "delete_entry", target) =~ "Ruhezeit gelöscht."
+      assert Dehumidifying.quiet_windows("fridge") == []
+    end
+  end
 end

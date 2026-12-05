@@ -5,9 +5,11 @@ defmodule ZiwoasWeb.DeviceLive do
   """
   use ZiwoasWeb, :live_view
 
+  import ZiwoasWeb.DehumidifyingComponents, only: [dehumidifying: 1]
   import ZiwoasWeb.SwitchesComponents
 
-  alias Ziwoas.{Clock, Config, Heating, Lights, Plugs, Rooms, Switching}
+  alias Ziwoas.{Clock, Config, Dehumidifying, Heating, Lights, Plugs, Rooms, Sensors, Switching}
+  alias Ziwoas.Dehumidifying.{Dehumidifier, QuietWindow}
   alias ZiwoasWeb.SwitchEvents
 
   defmodule NotFound do
@@ -20,11 +22,13 @@ defmodule ZiwoasWeb.DeviceLive do
       Plugs.subscribe()
       Heating.subscribe()
       Lights.subscribe()
+      Sensors.subscribe()
     end
 
     {:ok,
      socket
      |> assign(editor: nil, pending: MapSet.new(), readings: Heating.readings())
+     |> assign(dehumidifier: nil, dehumidifying_refusals: 0)
      |> assign_device(socket.assigns.live_action, params)
      |> load()}
   end
@@ -47,6 +51,12 @@ defmodule ZiwoasWeb.DeviceLive do
   def handle_info({:live, _deltas}, socket), do: {:noreply, load(socket)}
   def handle_info({:updated, _key}, socket), do: {:noreply, load(socket)}
   def handle_info({:power_up_failed, _failure}, socket), do: {:noreply, socket}
+
+  def handle_info({:reading, _reading}, %{assigns: %{dehumidifier: %Dehumidifier{}}} = socket),
+    do: {:noreply, load(socket)}
+
+  def handle_info({:reading, _reading}, socket), do: {:noreply, socket}
+  def handle_info({:polled, _instant}, socket), do: {:noreply, socket}
 
   def handle_info({:heaters, readings}, socket),
     do: {:noreply, socket |> assign(readings: readings) |> load()}
@@ -83,11 +93,59 @@ defmodule ZiwoasWeb.DeviceLive do
     end
   end
 
+  def handle_event(
+        "set_dehumidifying",
+        %{"dehumidifying" => value},
+        %{assigns: %{dehumidifier: %Dehumidifier{}}} = socket
+      )
+      when value in ~w[true false] do
+    case Dehumidifying.set_enabled(Config.get(), socket.assigns.dehumidifier, value == "true") do
+      {:ok, _dehumidifier} ->
+        {:noreply, socket |> clear_flash() |> load()}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> put_flash(:error, unready(reason))
+         |> update(:dehumidifying_refusals, &(&1 + 1))
+         |> load()}
+    end
+  end
+
+  def handle_event(
+        "validate_dehumidifier",
+        %{"dehumidifier" => %{} = params},
+        %{assigns: %{dehumidifier: %Dehumidifier{}}} = socket
+      ) do
+    changeset =
+      socket.assigns.dehumidifier |> Dehumidifying.change(params) |> Map.put(:action, :validate)
+
+    {:noreply, assign(socket, dehumidifier_form: dehumidifier_form(changeset))}
+  end
+
+  def handle_event(
+        "save_dehumidifier",
+        %{"dehumidifier" => %{} = params},
+        %{assigns: %{dehumidifier: %Dehumidifier{}}} = socket
+      ) do
+    case Dehumidifying.save(socket.assigns.dehumidifier, params) do
+      {:ok, dehumidifier} ->
+        {:noreply,
+         socket
+         |> put_flash(:info, "Schwellen gespeichert.")
+         |> assign(dehumidifier_form: dehumidifier_form(Dehumidifying.change(dehumidifier)))
+         |> load()}
+
+      {:error, changeset} ->
+        {:noreply,
+         socket |> clear_flash() |> assign(dehumidifier_form: dehumidifier_form(changeset))}
+    end
+  end
+
   def handle_event("new_entry", %{"kind" => kind} = params, socket) do
-    with :ok <- own(socket, params),
-         {:ok, kind} <- kind(socket.assigns.owner, kind) do
-      {:noreply,
-       assign(socket, editor: editor(kind, nil, change(socket.assigns.owner, kind, nil, %{})))}
+    with {:ok, owner} <- target(socket, params),
+         {:ok, kind} <- kind(owner, kind) do
+      {:noreply, assign(socket, editor: editor(owner, kind, nil, change(owner, kind, nil, %{})))}
     else
       _ -> {:noreply, socket}
     end
@@ -95,12 +153,10 @@ defmodule ZiwoasWeb.DeviceLive do
 
   def handle_event("edit_entry", %{"kind" => kind, "id" => id} = params, socket)
       when is_binary(id) do
-    owner = socket.assigns.owner
-
-    with :ok <- own(socket, params),
+    with {:ok, owner} <- target(socket, params),
          {:ok, kind} <- kind(owner, kind),
          entry when not is_nil(entry) <- find(owner, kind, id) do
-      {:noreply, assign(socket, editor: editor(kind, id, change(owner, kind, entry, %{})))}
+      {:noreply, assign(socket, editor: editor(owner, kind, id, change(owner, kind, entry, %{})))}
     else
       _ -> {:noreply, socket}
     end
@@ -109,7 +165,7 @@ defmodule ZiwoasWeb.DeviceLive do
   def handle_event("close_editor", _params, socket), do: {:noreply, close_editor(socket)}
 
   def handle_event("validate_entry", params, %{assigns: %{editor: %{} = editor}} = socket) do
-    owner = socket.assigns.owner
+    owner = editor.owner
 
     changeset =
       owner
@@ -124,9 +180,7 @@ defmodule ZiwoasWeb.DeviceLive do
 
   def handle_event("set_enabled", %{"kind" => kind, "id" => id} = params, socket)
       when is_binary(id) do
-    owner = socket.assigns.owner
-
-    with :ok <- own(socket, params),
+    with {:ok, owner} <- target(socket, params),
          {:ok, kind} <- kind(owner, kind),
          entry when not is_nil(entry) <- find(owner, kind, id) do
       enable(owner, kind, entry, params["enabled"] == "true")
@@ -138,13 +192,11 @@ defmodule ZiwoasWeb.DeviceLive do
 
   def handle_event("delete_entry", %{"kind" => kind, "id" => id} = params, socket)
       when is_binary(id) do
-    owner = socket.assigns.owner
-
-    with :ok <- own(socket, params),
+    with {:ok, owner} <- target(socket, params),
          {:ok, kind} <- kind(owner, kind),
          entry when not is_nil(entry) <- find(owner, kind, id) do
       remove(owner, kind, entry)
-      {:noreply, socket |> put_flash(:info, "#{noun(kind)} gelöscht.") |> load()}
+      {:noreply, socket |> put_flash(:info, "#{noun(owner, kind)} gelöscht.") |> load()}
     else
       _ -> {:noreply, socket}
     end
@@ -179,7 +231,30 @@ defmodule ZiwoasWeb.DeviceLive do
   defp own(%{assigns: %{owner: {:heater, key}}}, %{"heater_key" => key}), do: :ok
   defp own(_socket, _params), do: :error
 
+  # A plug's Ruhezeiten are entries of their own beside its Schaltzeiten.
+  defp target(
+         %{assigns: %{owner: {:plug, id}, dehumidifier: %Dehumidifier{}}},
+         %{"quiet_plug_id" => id}
+       ),
+       do: {:ok, {:quiet, id}}
+
+  defp target(_socket, %{"quiet_plug_id" => _id}), do: :error
+
+  defp target(%{assigns: %{owner: owner}} = socket, params) do
+    with :ok <- own(socket, params), do: {:ok, owner}
+  end
+
+  defp unready(:no_room), do: "Stelle die Steckdose erst in einen Raum."
+
+  defp unready(:no_room_sensor),
+    do: "In diesem Raum misst kein Sensor Temperatur und Feuchte."
+
+  defp unready(:no_outdoor_sensor), do: "Es fehlt ein Außensensor für die Balkontemperatur."
+
+  defp dehumidifier_form(changeset), do: to_form(changeset, as: :dehumidifier)
+
   defp kind(_owner, "window"), do: {:ok, :window}
+  defp kind({:quiet, _plug_id}, _kind), do: :error
   defp kind({:plug, _plug_id}, _kind), do: {:ok, :rule}
   defp kind({:heater, _key}, _kind), do: :error
 
@@ -190,7 +265,11 @@ defmodule ZiwoasWeb.DeviceLive do
     end
   end
 
-  defp editor(kind, id, changeset), do: %{kind: kind, id: id, form: to_form(changeset)}
+  defp editor(owner, kind, id, changeset),
+    do: %{owner: owner, kind: kind, id: id, form: to_form(changeset)}
+
+  defp editor_of(%{owner: owner} = editor, owner), do: editor
+  defp editor_of(_editor, _owner), do: nil
 
   defp stored(_owner, %{id: nil}), do: nil
   defp stored(owner, %{kind: kind, id: id}), do: find(owner, kind, id)
@@ -198,12 +277,16 @@ defmodule ZiwoasWeb.DeviceLive do
   defp find({:plug, plug_id}, :window, id), do: Switching.window(plug_id, id)
   defp find({:plug, plug_id}, :rule, id), do: Switching.single(plug_id, id)
   defp find({:heater, key}, :window, id), do: Heating.window(key, id)
+  defp find({:quiet, plug_id}, :window, id), do: Dehumidifying.quiet_window(plug_id, id)
 
   defp change({:plug, _plug_id}, :window, window, attrs),
     do: Switching.change_window(window, attrs)
 
   defp change({:plug, _plug_id}, :rule, rule, attrs), do: Switching.change_single(rule, attrs)
   defp change({:heater, _key}, :window, window, attrs), do: Heating.change_window(window, attrs)
+
+  defp change({:quiet, _plug_id}, :window, window, attrs),
+    do: Dehumidifying.change_quiet_window(window, attrs)
 
   defp store({:plug, plug_id}, %{kind: :window, id: id}, _window, attrs),
     do: Switching.save_window(plug_id, attrs, id)
@@ -214,6 +297,9 @@ defmodule ZiwoasWeb.DeviceLive do
   defp store({:heater, key}, %{kind: :window}, window, attrs),
     do: Heating.save_window(key, attrs, window)
 
+  defp store({:quiet, plug_id}, %{kind: :window}, window, attrs),
+    do: Dehumidifying.save_quiet_window(plug_id, attrs, window)
+
   defp enable({:plug, plug_id}, :window, window, enabled),
     do: Switching.set_enabled(Switching.group(plug_id, window.group_id), enabled)
 
@@ -222,14 +308,18 @@ defmodule ZiwoasWeb.DeviceLive do
   defp enable({:heater, _key}, :window, window, enabled),
     do: Heating.set_window_enabled(window, enabled)
 
+  defp enable({:quiet, _plug_id}, :window, window, enabled),
+    do: Dehumidifying.set_quiet_window_enabled(window, enabled)
+
   defp remove({:plug, plug_id}, :window, window),
     do: Switching.delete_rules(Switching.group(plug_id, window.group_id))
 
   defp remove({:plug, _plug_id}, :rule, rule), do: Switching.delete_rules([rule])
   defp remove({:heater, _key}, :window, window), do: Heating.delete_window(window)
+  defp remove({:quiet, _plug_id}, :window, window), do: Dehumidifying.delete_quiet_window(window)
 
   defp save(socket, editor, params) do
-    owner = socket.assigns.owner
+    owner = editor.owner
     entry = stored(owner, editor)
 
     if editor.id && is_nil(entry) do
@@ -239,7 +329,7 @@ defmodule ZiwoasWeb.DeviceLive do
         {:ok, _saved} ->
           socket
           |> close_editor()
-          |> put_flash(:info, "#{noun(editor.kind)} gespeichert.")
+          |> put_flash(:info, "#{noun(owner, editor.kind)} gespeichert.")
           |> load()
 
         {:error, changeset} ->
@@ -248,13 +338,14 @@ defmodule ZiwoasWeb.DeviceLive do
     end
   end
 
-  defp noun(:window), do: "Zeitfenster"
-  defp noun(:rule), do: "Schaltzeit"
+  defp noun({:quiet, _plug_id}, :window), do: "Ruhezeit"
+  defp noun(_owner, :window), do: "Zeitfenster"
+  defp noun(_owner, :rule), do: "Schaltzeit"
 
   defp close_editor(%{assigns: %{editor: nil}} = socket), do: socket
 
   defp close_editor(socket) do
-    ids = focus_return(socket.assigns.owner, socket.assigns.editor)
+    ids = focus_return(socket.assigns.editor.owner, socket.assigns.editor)
     socket |> assign(editor: nil) |> push_event("focus_return", %{ids: ids})
   end
 
@@ -301,8 +392,21 @@ defmodule ZiwoasWeb.DeviceLive do
 
         <section id="device_schedule" aria-labelledby="device_schedule_heading">
           <.section_heading id="device_schedule_heading">Schaltzeiten</.section_heading>
-          <.entries owner={@owner} entries={@row.entries} editor={@editor} />
+          <.entries owner={@owner} entries={@row.entries} editor={editor_of(@editor, @owner)} />
         </section>
+
+        <.dehumidifying
+          :if={@dehumidifier}
+          dehumidifier={@dehumidifier}
+          refusals={@dehumidifying_refusals}
+          climate={@climate}
+          decision={@dehumidifying}
+          offline={@offline}
+          form={@dehumidifier_form}
+          quiet_entries={@quiet_entries}
+          editor={editor_of(@editor, {:quiet, @plug.id})}
+          zone={@zone}
+        />
       </div>
     </Layouts.app>
     """
@@ -379,6 +483,7 @@ defmodule ZiwoasWeb.DeviceLive do
     |> assign(zone: zone, row: row, on: on, offline: offline, lit: Switching.Row.lit?(row))
     |> assign(lamps: lamps, lamp_links: with_commas(lamps))
     |> assign_room(Rooms.plug_room(id))
+    |> assign_dehumidifying(row, zone)
   end
 
   defp load(%{assigns: %{owner: {:heater, key}}} = socket) do
@@ -398,6 +503,29 @@ defmodule ZiwoasWeb.DeviceLive do
         |> assign(zone: zone, heater_row: row, heater_offline: Heating.Row.offline?(row))
         |> assign_room(row.heater.room_id)
     end
+  end
+
+  defp assign_dehumidifying(%{assigns: %{plug: plug}} = socket, row, zone) do
+    if Dehumidifying.eligible?(plug), do: assign_eligible(socket, row, zone), else: socket
+  end
+
+  defp assign_eligible(socket, row, zone) do
+    dehumidifier = Dehumidifying.get(row.plug.id)
+    climate = Dehumidifying.climate(Config.get(), dehumidifier, row.now)
+
+    socket
+    |> assign(
+      dehumidifier: dehumidifier,
+      climate: climate,
+      dehumidifying:
+        if(dehumidifier.enabled,
+          do: Dehumidifying.decide(dehumidifier, row, climate, zone)
+        ),
+      quiet_entries: Enum.map(Dehumidifying.quiet_windows(row.plug.id), &QuietWindow.entry/1)
+    )
+    |> assign_new(:dehumidifier_form, fn ->
+      dehumidifier_form(Dehumidifying.change(dehumidifier))
+    end)
   end
 
   defp with_commas(lamps) do
