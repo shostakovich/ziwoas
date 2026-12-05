@@ -53,6 +53,14 @@ A switch command that comes from the human — via the button in the app or on t
 itself. Counterpart to the switch coming from the schedule.
 _German UI_: Manuelle Schaltung
 
+**Press**:
+The latest **manual switch** as an automation sees it: the manual command, or a relay that
+changed after the last command because someone switched on the device itself. It holds for
+four hours against the **dehumidifying**, as a heater's press holds against its windows.
+`Ziwoas.Switching.Row.press/1`.
+_German UI_: „Manuell geschaltet“
+_Avoid_: Override, Übersteuerung
+
 **Orphaned**:
 State of a switch time whose plug is no longer switchable in `config/ziwoas.yml`, or is
 missing entirely. It switches nothing but stays around and comes back to life as soon as
@@ -113,6 +121,14 @@ of comparing roles itself. `Ziwoas.Plugs.Roster`, reachable as `Ziwoas.Config.pl
 _German UI_: Steckdosenverzeichnis
 _Avoid_: Plug list, Registry, Verzeichnis (in German UI text)
 
+**Submeter**:
+A plug that hangs behind a consumer plug which already measures its power. It is measured and
+can be switched, but enters no sum, chart or report and is no load for the **control** — its
+energy counts once, under the plug in front of it. A role in `config/ziwoas.yml`, beside
+producer and consumer.
+_German UI_: Unterzähler
+_Avoid_: Kind-Steckdose, Nested plug, Zwischenstecker
+
 **Power series**:
 The average power of a set of plugs over a run of equal time buckets. Producers report
 `apower_w` with the opposite sign; the roster applies that convention once, so every reader
@@ -164,6 +180,36 @@ off and the air outside holds less or more water. Says nothing when nothing is w
 Separate from the **air verdict**, which says whether the air needs airing at all.
 _German UI_: Lüftungshinweis — „Lüften kühlt“, „Lüften wärmt“, „Lüften trocknet“
 _Avoid_: Lüftungsempfehlung (that is the air verdict), Feuchtehinweis
+
+### Dehumidifying
+
+**Dehumidifying**:
+Running a dehumidifier on a switchable plug by the **wall humidity** of the room the plug
+stands in, instead of by the device's own hygrometer (ADR-0016). Switched on per plug on its
+page; `Ziwoas.Dehumidifying`.
+_German UI_: Entfeuchtung
+_Avoid_: Entfeuchter-Automatik, Trocknung, Hygrostat (that is the device's own)
+
+**Wall humidity**:
+The relative humidity the room's air has at the inner surface of the outer wall: the same
+vapour at the wall's lower temperature. Estimated, never measured — the wall's temperature
+lies between balcony and room by the **wall factor**. What mould risk is read from; the room's
+own humidity can be comfortable while the wall is wet.
+_German UI_: Wandfeuchte
+_Avoid_: Schimmelrisiko, Taupunkt (a temperature, not a humidity), Oberflächenfeuchte
+
+**Wall factor**:
+How far the wall's inner surface follows the room: 0 is as cold as outside, 1 as warm as the
+room. A property of the wall, set once from an infrared measurement of its coldest spot.
+_German UI_: Wandfaktor
+_Avoid_: Dämmwert, U-Wert, fRsi (in German UI text)
+
+**Quiet time**:
+A weekly window in which the **dehumidifying** never switches on and switches a running
+dehumidifier off. Built like a **time window**, but it forbids instead of switching on; a
+**manual switch** still holds through it.
+_German UI_: Ruhezeit
+_Avoid_: Nachtmodus, Sperrzeit, Zeitfenster (that switches a plug on)
 
 ### Control
 
