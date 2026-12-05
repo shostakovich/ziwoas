@@ -3,12 +3,12 @@ defmodule Ziwoas.Switching.Command do
   use Ziwoas.Schema
 
   @type action :: :on | :off
-  @type source :: :manual | :schedule
+  @type source :: :manual | :schedule | :automation
 
   schema "switch_commands" do
     field :action, Ecto.Enum, values: [:on, :off]
     field :plug_id, :string
-    field :source, Ecto.Enum, values: [:manual, :schedule]
+    field :source, Ecto.Enum, values: [:manual, :schedule, :automation]
     timestamps()
   end
 

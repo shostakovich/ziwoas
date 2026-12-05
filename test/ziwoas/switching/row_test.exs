@@ -138,4 +138,65 @@ defmodule Ziwoas.Switching.RowTest do
     refute Row.lit?(%{row | offline: true})
     refute Row.lit?(%{row | state: %{on | output: false}})
   end
+
+  describe "press/1" do
+    defp command!(action, source, time),
+      do:
+        Repo.insert!(%Command{
+          plug_id: "fridge",
+          action: action,
+          source: source,
+          inserted_at: time,
+          updated_at: time
+        })
+
+    defp state!(output, time),
+      do:
+        Repo.insert!(%State{
+          plug_id: "fridge",
+          output: output,
+          updated_at: time,
+          inserted_at: time
+        })
+
+    test "a manual command is a press" do
+      state!(true, at(15))
+      command!(:on, :manual, at(15))
+
+      assert Row.press(build(at(17))) == {:on, at(15)}
+    end
+
+    test "a schedule's command is none, nor is the automation's" do
+      state!(true, at(15))
+
+      for source <- [:schedule, :automation] do
+        command!(:on, source, at(15))
+        assert Row.press(build(at(17))) == nil
+      end
+    end
+
+    test "a relay that changed after the last command was switched on the device" do
+      command!(:on, :automation, at(15))
+      state!(false, at(16))
+
+      assert Row.press(build(at(17))) == {:off, at(16)}
+    end
+
+    test "also when it is switched back to what the command said" do
+      command!(:on, :automation, at(15))
+      state!(true, at(16))
+
+      assert Row.press(build(at(17))) == {:on, at(16)}
+    end
+
+    test "a relay no command ever set was switched on the device" do
+      state!(true, at(16))
+
+      assert Row.press(build(at(17))) == {:on, at(16)}
+    end
+
+    test "without command and state there is no press" do
+      assert Row.press(build(at(17))) == nil
+    end
+  end
 end

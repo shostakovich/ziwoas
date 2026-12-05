@@ -10,7 +10,7 @@ defmodule ZiwoasWeb.SwitchesComponents do
 
   @day_abbr [{1, "Mo"}, {2, "Di"}, {3, "Mi"}, {4, "Do"}, {5, "Fr"}, {6, "Sa"}, {7, "So"}]
   @day_names ~w[Montag Dienstag Mittwoch Donnerstag Freitag Samstag Sonntag]
-  @source_label %{manual: "manuell", schedule: "Zeitplan"}
+  @source_label %{manual: "manuell", schedule: "Zeitplan", automation: "Entfeuchtung"}
 
   attr :on, :boolean, required: true
   attr :plush, :string, required: true
@@ -346,14 +346,17 @@ defmodule ZiwoasWeb.SwitchesComponents do
       else: "#{abbr(Date.day_of_week(day))} #{clock(time, zone)}"
   end
 
-  attr :owner, :any, required: true, doc: "`{:plug, id}` or `{:heater, key}`"
+  attr :owner, :any,
+    required: true,
+    doc: "`{:plug, id}`, `{:heater, key}` or `{:quiet, plug_id}` for a plug's Ruhezeiten"
+
   attr :singles, :boolean, default: true, doc: "it offers an Einzelschaltung too"
   attr :entries, :list, required: true
   attr :editor, :map, default: nil
 
   def entries(assigns) do
     ~H"""
-    <div id={"sw_rules_#{owner_id(@owner)}"}>
+    <div id={"sw_rules_#{owner_dom(@owner)}"}>
       <.list :if={@entries != []}>
         <%= for entry <- @entries do %>
           <.entry_editor
@@ -369,7 +372,7 @@ defmodule ZiwoasWeb.SwitchesComponents do
           />
         <% end %>
       </.list>
-      <div id={"sw_editor_#{owner_id(@owner)}"}>
+      <div id={"sw_editor_#{owner_dom(@owner)}"}>
         <.entry_editor
           :if={@editor && is_nil(@editor.id)}
           owner={@owner}
@@ -378,18 +381,18 @@ defmodule ZiwoasWeb.SwitchesComponents do
       </div>
       <div class="mt-3 flex flex-wrap gap-2">
         <.button
-          id={opener_id(owner_id(@owner), :window)}
+          id={opener_id(owner_dom(@owner), :window)}
           size={:sm}
           icon="plus"
           phx-click="new_entry"
           phx-value-kind="window"
           {owner_value(@owner)}
         >
-          Zeitfenster
+          {window_noun(@owner)}
         </.button>
         <.button
           :if={@singles}
-          id={opener_id(owner_id(@owner), :rule)}
+          id={opener_id(owner_dom(@owner), :rule)}
           size={:sm}
           icon="plus"
           phx-click="new_entry"
@@ -408,7 +411,22 @@ defmodule ZiwoasWeb.SwitchesComponents do
 
   defp owner_id({_kind, id}), do: id
 
+  defp owner_dom({:quiet, plug_id}), do: "quiet_#{plug_id}"
+  defp owner_dom({_kind, id}), do: id
+
+  defp window_noun({:quiet, _plug_id}), do: "Ruhezeit"
+  defp window_noun(_owner), do: "Zeitfenster"
+
+  defp window_title({:quiet, _plug_id}, nil), do: "Neue Ruhezeit"
+  defp window_title({:quiet, _plug_id}, _key), do: "Ruhezeit bearbeiten"
+  defp window_title(_owner, nil), do: "Neues Zeitfenster"
+  defp window_title(_owner, _key), do: "Zeitfenster bearbeiten"
+
+  defp window_labels({:quiet, _plug_id}), do: {"Beginn", "Ende"}
+  defp window_labels(_owner), do: {"Einschalten um", "Ausschalten um"}
+
   defp owner_param({:plug, _id}), do: "plug_id"
+  defp owner_param({:quiet, _plug_id}), do: "quiet_plug_id"
   defp owner_param({:heater, _key}), do: "heater_key"
 
   defp owner_value(owner), do: %{"phx-value-#{owner_param(owner)}" => owner_id(owner)}
@@ -417,11 +435,11 @@ defmodule ZiwoasWeb.SwitchesComponents do
 
   @doc "Where focus goes once `editor` closes: the row's actions, else the button that opens it."
   @spec focus_return({atom, String.t()}, map) :: [String.t()]
-  def focus_return(owner, %{id: nil, kind: kind}), do: [opener_id(owner_id(owner), kind)]
+  def focus_return(owner, %{id: nil, kind: kind}), do: [opener_id(owner_dom(owner), kind)]
 
   def focus_return(owner, %{id: id}) do
-    row = entry_dom_id(owner_id(owner), id)
-    ["#{row}_edit", "#{row}-menu-toggle", opener_id(owner_id(owner), :window)]
+    row = entry_dom_id(owner_dom(owner), id)
+    ["#{row}_edit", "#{row}-menu-toggle", opener_id(owner_dom(owner), :window)]
   end
 
   attr :owner, :any, required: true
@@ -432,7 +450,7 @@ defmodule ZiwoasWeb.SwitchesComponents do
     ~H"""
     <.dynamic_tag
       tag_name={@as}
-      id={entry_dom_id(owner_id(@owner), @editor.id || "new")}
+      id={entry_dom_id(owner_dom(@owner), @editor.id || "new")}
       class={[
         "py-4",
         if(@as == "li",
@@ -476,14 +494,14 @@ defmodule ZiwoasWeb.SwitchesComponents do
 
     assigns =
       assign(assigns,
-        dom_id: entry_dom_id(owner_id(assigns.owner), id),
+        dom_id: entry_dom_id(owner_dom(assigns.owner), id),
         enabled: enabled,
         meta:
           if(window,
-            do: "Zeitfenster",
+            do: window_noun(assigns.owner),
             else: join_meta(["Einzelschaltung", direction(entry.rule.action)])
           ),
-        noun: if(window, do: "Zeitfenster", else: "Schaltzeit"),
+        noun: if(window, do: window_noun(assigns.owner), else: "Schaltzeit"),
         toggle: JS.push("set_enabled", value: Map.put(target, "enabled", to_string(not enabled))),
         edit: JS.push("edit_entry", value: target),
         delete: JS.push("delete_entry", value: target)
@@ -522,7 +540,14 @@ defmodule ZiwoasWeb.SwitchesComponents do
   attr :key, :string, default: nil, doc: "the id of a stored Zeitfenster"
 
   def window_form(assigns) do
-    assigns = assign(assigns, :prefix, editor_prefix(assigns.owner, assigns.key))
+    {on_label, off_label} = window_labels(assigns.owner)
+
+    assigns =
+      assign(assigns,
+        prefix: editor_prefix(assigns.owner, assigns.key),
+        on_label: on_label,
+        off_label: off_label
+      )
 
     ~H"""
     <.form
@@ -535,9 +560,7 @@ defmodule ZiwoasWeb.SwitchesComponents do
       phx-change="validate_entry"
       phx-submit="save_entry"
     >
-      <p id={"#{@prefix}_title"} class="font-semibold">
-        {if @key, do: "Zeitfenster bearbeiten", else: "Neues Zeitfenster"}
-      </p>
+      <p id={"#{@prefix}_title"} class="font-semibold">{window_title(@owner, @key)}</p>
       <.error_summary id={"#{@prefix}_errors"} form={@form} />
       <input type="hidden" name={owner_param(@owner)} value={owner_id(@owner)} />
       <div class="grid grid-cols-2 gap-4">
@@ -545,14 +568,14 @@ defmodule ZiwoasWeb.SwitchesComponents do
           field={@form[:on_at_time]}
           id={"#{@prefix}_on_at_time"}
           type="time"
-          label="Einschalten um"
+          label={@on_label}
           class="tabular-nums"
         />
         <.input
           field={@form[:off_at_time]}
           id={"#{@prefix}_off_at_time"}
           type="time"
-          label="Ausschalten um"
+          label={@off_label}
           class="tabular-nums"
         />
       </div>
@@ -612,7 +635,7 @@ defmodule ZiwoasWeb.SwitchesComponents do
     """
   end
 
-  defp editor_prefix(owner, key), do: "sw_#{owner_id(owner)}_#{key || "new"}"
+  defp editor_prefix(owner, key), do: "sw_#{owner_dom(owner)}_#{key || "new"}"
 
   attr :field, Phoenix.HTML.FormField, required: true
   attr :id, :string, required: true

@@ -304,7 +304,9 @@ defmodule Ziwoas.Sensors do
   defp absolute_humidity(celsius, relative_pct),
     do: saturation_hpa(celsius) * relative_pct * 2.1674 / (273.15 + celsius)
 
-  defp saturation_hpa(celsius), do: 6.112 * :math.exp(17.67 * celsius / (celsius + 243.5))
+  @doc "The vapour pressure (hPa) at which air of `celsius` is saturated, Magnus formula over water."
+  @spec saturation_hpa(number) :: float
+  def saturation_hpa(celsius), do: 6.112 * :math.exp(17.67 * celsius / (celsius + 243.5))
 
   @spec co2_warn_ppm() :: pos_integer
   def co2_warn_ppm, do: @co2_warn_ppm

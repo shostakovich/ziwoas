@@ -322,6 +322,19 @@ defmodule ZiwoasWeb.SwitchesLiveTest do
       assert count(doc, "#sw_summary a[aria-current]") == 0
     end
 
+    test "a submeter is on, but its watts are its front plug's already", %{conn: conn} do
+      config = Ziwoas.Config.get()
+      dryer = %Plugs.Plug{id: "dryer", name: "Entfeuchter", role: :submeter, switchable: true}
+      TestConfigs.put(%{config | plugs: config.plugs ++ [dryer]})
+
+      for {id, watt} <- [{"fridge", 300.0}, {"dryer", 220.0}] do
+        insert_sample!(id, unix_now(), watt, 1)
+        Repo.insert!(%Plugs.State{plug_id: id, output: true})
+      end
+
+      assert text(page(conn), "#sw_summary_steckdosen") == "Steckdosen 2 an · 300 W"
+    end
+
     test "say „alle aus“ when nothing of a kind is on", %{conn: conn} do
       Repo.update_all(State, set: [on: false])
       insert_sample!("fridge", unix_now(), 0, 1)

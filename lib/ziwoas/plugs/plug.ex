@@ -12,14 +12,14 @@ defmodule Ziwoas.Plugs.Plug do
   embedded_schema do
     field :id, Types.Text
     field :name, Types.Text
-    field :role, Ecto.Enum, values: [:producer, :consumer]
+    field :role, Ecto.Enum, values: [:producer, :consumer, :submeter]
     field :driver, Ecto.Enum, values: [:shelly, :fritz_dect], default: :shelly
     field :ain, Types.Text
     field :room, Types.Text
     field :switchable, Types.Flag, default: false
   end
 
-  @type role :: :producer | :consumer
+  @type role :: :producer | :consumer | :submeter
   @type t :: %__MODULE__{
           id: String.t(),
           name: String.t() | nil,

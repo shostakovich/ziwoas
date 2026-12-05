@@ -28,6 +28,13 @@ defmodule Ziwoas.Plugs.Roster do
   @spec producer_ids(t) :: [String.t()]
   def producer_ids(roster), do: roster |> producers() |> Enum.map(& &1.id)
 
+  @doc """
+  The plugs whose measurements enter sums and charts. A submeter hangs behind a consumer that
+  already measures it: it is measured and switched, never counted.
+  """
+  @spec counted(t) :: [Plug.t()]
+  def counted(%__MODULE__{all: all}), do: Enum.filter(all, &counted_role?(&1.role))
+
   defp with_role(%__MODULE__{all: all}, role), do: Enum.filter(all, &(&1.role == role))
 
   @spec find(t, String.t()) :: Plug.t() | nil
@@ -41,8 +48,10 @@ defmodule Ziwoas.Plugs.Roster do
     end
   end
 
-  @spec measured?(t, String.t()) :: boolean
-  def measured?(roster, plug_id), do: Map.has_key?(@bucket_key_by_role, role_of(roster, plug_id))
+  @spec counted?(t, String.t()) :: boolean
+  def counted?(roster, plug_id), do: counted_role?(role_of(roster, plug_id))
+
+  defp counted_role?(role), do: is_map_key(@bucket_key_by_role, role)
 
   @spec bucket_key(t, String.t()) :: :production_w | :consumption_w
   def bucket_key(roster, plug_id), do: Map.fetch!(@bucket_key_by_role, role_of(roster, plug_id))

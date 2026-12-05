@@ -26,6 +26,7 @@ defmodule Ziwoas.Scheduler.JobsTest do
              :poll_sensors,
              :push_trmnl_widget,
              :schedule_tick,
+             :dehumidify,
              :solakon_monitor,
              :solakon_snapshot
            ]

@@ -234,7 +234,7 @@ defmodule Ziwoas.Energy.Report do
   defp mean_watts(row), do: row.energy_wh / 24.0
 
   defp present_series(roster, watts_fun) do
-    for plug <- roster.all,
+    for plug <- Roster.counted(roster),
         watts = watts_fun.(plug),
         Enum.any?(watts, &(not is_nil(&1))),
         do: %{plug_id: plug.id, name: plug.name, role: plug.role, watts: watts}

@@ -99,4 +99,19 @@ defmodule Ziwoas.Energy.TodayTest do
     Ziwoas.TestClock.freeze(@now)
     assert Energy.today(config).date == ~D[2026-10-05]
   end
+
+  test "leaves out a submeter, whose energy its consumer already counts", %{
+    config: config,
+    midnight: midnight
+  } do
+    submeter = %Ziwoas.Plugs.Plug{id: "dryer", name: "Entfeuchter", role: :submeter}
+    config = %{config | plugs: config.plugs ++ [submeter]}
+
+    for plug_id <- ["fridge", "dryer"] do
+      insert_sample!(plug_id, midnight + 60, 0, 0.0)
+      insert_sample!(plug_id, midnight + 3600, 0, 200.0)
+    end
+
+    assert Energy.today(config, @now).consumed.wh == 200.0
+  end
 end

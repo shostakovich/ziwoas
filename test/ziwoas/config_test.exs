@@ -327,7 +327,7 @@ defmodule Ziwoas.ConfigTest do
           "solakon.host is required",
           "plugs[0].id must contain only a-z, 0-9 and _",
           "plugs[0].name is required",
-          "plugs[1].role must be one of producer, consumer",
+          "plugs[1].role must be one of producer, consumer, submeter",
           "sensors must be a list of mappings"
         ] do
       assert message =~ part
@@ -452,5 +452,17 @@ defmodule Ziwoas.ConfigTest do
     refute inspect(cfg.hue) =~ "hue-secret"
     assert load(@minimal).hue == nil
     assert error(@minimal <> "hue: bridge\n") =~ "hue must be a mapping"
+  end
+
+  test "a submeter is a role of its own and may be switchable" do
+    submeter = """
+      - id: dehumidifier
+        name: Luftentfeuchter
+        role: submeter
+        switchable: true
+    """
+
+    assert %{id: "dehumidifier", role: :submeter, switchable: true} =
+             List.last(load(@valid <> submeter).plugs)
   end
 end

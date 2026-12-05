@@ -65,7 +65,7 @@ defmodule Ziwoas.Energy.PowerSeries do
 
   defp normalize(readings, roster) do
     readings
-    |> Enum.filter(fn {plug_id, _ts, _watt} -> Roster.measured?(roster, plug_id) end)
+    |> Enum.filter(fn {plug_id, _ts, _watt} -> Roster.counted?(roster, plug_id) end)
     |> Enum.map(fn {plug_id, ts, watt} -> {plug_id, ts, if(watt, do: watt * 1.0, else: 0.0)} end)
     |> Enum.sort_by(fn {_plug_id, ts, _watt} -> ts end)
   end

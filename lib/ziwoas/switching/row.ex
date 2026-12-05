@@ -56,6 +56,28 @@ defmodule Ziwoas.Switching.Row do
     end
   end
 
+  @doc """
+  The latest switch a human made: a manual command, or a relay that changed after the last
+  command, switched on the device itself.
+  """
+  @spec press(t) :: {Command.action(), DateTime.t()} | nil
+  def press(%__MODULE__{last_command: command, state: state}) do
+    cond do
+      switched_on_device?(command, state) -> {action(state.output), state.updated_at}
+      command && command.source == :manual -> {command.action, command.inserted_at}
+      true -> nil
+    end
+  end
+
+  defp switched_on_device?(_command, nil), do: false
+  defp switched_on_device?(_command, %State{updated_at: nil}), do: false
+  defp switched_on_device?(nil, %State{}), do: true
+
+  defp switched_on_device?(command, state), do: not fresher?(command, state)
+
+  defp action(true), do: :on
+  defp action(false), do: :off
+
   defp fresher?(_command, nil), do: true
   defp fresher?(_command, %State{updated_at: nil}), do: true
 

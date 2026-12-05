@@ -54,6 +54,7 @@ defmodule Ziwoas.Scheduler do
            sensors_widget? and not switchbot?},
           {:schedule_tick, {:every, 1, :minute}, Ziwoas.Switching.ScheduleTickJob, [],
            switchable?},
+          {:dehumidify, {:every, 1, :minute}, Ziwoas.Dehumidifying.TickJob, [], switchable?},
           {:solakon_monitor, {:every, 30, :second}, Ziwoas.Solakon.MonitorJob, [], inverter?},
           {:solakon_snapshot, {:every, 2, :minute}, Ziwoas.Solakon.SnapshotJob, [], inverter?}
         ],
