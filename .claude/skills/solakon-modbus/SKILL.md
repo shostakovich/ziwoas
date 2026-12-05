@@ -43,6 +43,10 @@ Read the relevant section, not the whole file:
 Confirmed on the device, on top of the reference:
 
 - `battery_power` **negative = discharging**, positive = charging.
+- A **negative 46003 setpoint** (Generation, AC) charges the battery from the grid: −100 W gave
+  AC −100 W and battery +94 W.
+- Under remote control the inverter does **not** recharge itself below its minimum SoC; released,
+  it recharges from the grid at about 90 W.
 - `pv_total_energy` is a **lifetime counter**; low values mean "the unit is new", not
   "measurement error".
 

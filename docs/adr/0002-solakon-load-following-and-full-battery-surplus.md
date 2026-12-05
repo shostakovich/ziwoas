@@ -34,8 +34,13 @@ tick. Continued battery discharge rejects the probe. The controller does not pro
 SoC falls below 99% or visible charging proves that surplus has returned. This limits a failed
 probe to about 0.4 Wh at the 30-second control interval.
 
-Low-SoC and thermal protection take precedence over every surplus state. A stored decision expires
-with the inverter's 150-second remote-control watchdog. Only successfully written targets advance
+Low-SoC and thermal protection take precedence over every surplus state. Under the minimum
+charge the setpoint is 0 W, so all PV recharges the battery; at the minimum a closed-loop trim
+holds it slightly charging until it reaches one point above, where protection ends. Five points
+under the minimum the battery charges from the grid at 100 W (a negative setpoint) until it is
+back at the minimum, unless it is hot: under remote control the inverter does not recharge
+itself, so the loop takes over what it would otherwise do. A stored decision expires with the
+inverter's 150-second remote-control watchdog. Only successfully written targets advance
 the stored state.
 
 ## Consequences
