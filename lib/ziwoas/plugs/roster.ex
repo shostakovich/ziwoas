@@ -41,8 +41,8 @@ defmodule Ziwoas.Plugs.Roster do
     end
   end
 
-  @spec measured?(t, String.t()) :: boolean
-  def measured?(roster, plug_id), do: Map.has_key?(@bucket_key_by_role, role_of(roster, plug_id))
+  @spec counted?(t, String.t()) :: boolean
+  def counted?(roster, plug_id), do: Map.has_key?(@bucket_key_by_role, role_of(roster, plug_id))
 
   @spec bucket_key(t, String.t()) :: :production_w | :consumption_w
   def bucket_key(roster, plug_id), do: Map.fetch!(@bucket_key_by_role, role_of(roster, plug_id))
